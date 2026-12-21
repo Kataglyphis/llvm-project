@@ -4,4 +4,5 @@ add_lldb_library(lldbPluginSymbolFileCTF PLUGIN
   LINK_LIBS
     lldbCore
     lldbSymbol
+    ${ZLIB_LIB}
   )
