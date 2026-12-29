@@ -17,7 +17,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "WebAssembly.h"
-#include "WebAssemblyTargetMachine.h"
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/Combiner.h"
 #include "llvm/CodeGen/GlobalISel/CombinerHelper.h"
@@ -133,11 +132,12 @@ runCombinerOnMachineFunction(MachineFunction &MF,
   bool EnableOpt =
       MF.getTarget().getOptLevel() != CodeGenOptLevel::None && !ShouldSkip;
 
+  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   WebAssemblyPostLegalizerCombinerImplRuleConfig RuleConfig;
-  if (!RuleConfig.parseCommandLineOption())
+  if (!RuleConfig.parseCommandLineOption(
+          ST.getCLOpts().webassemblypostlegalizercombiner_only_enable_rule))
     reportFatalUsageError("Invalid rule identifier");
 
-  const WebAssemblySubtarget &ST = MF.getSubtarget<WebAssemblySubtarget>();
   const auto *LI = ST.getLegalizerInfo();
 
   GISelValueTracking *VT = GetVT();
@@ -192,11 +192,17 @@ bool WebAssemblyPostLegalizerCombinerLegacy::runOnMachineFunction(
 PreservedAnalyses WebAssemblyPostLegalizerCombinerPass::run(
     MachineFunction &MF, MachineFunctionAnalysisManager &MFAM) {
   bool Changed = runCombinerOnMachineFunction(
-      MF, [&]() { return MF.getFunction().hasOptNone(); },
+      MF,
+      [&]() {
+        return MF.getFunction().hasOptNone() ||
+               shouldSkipOptimizationForOptBisect(MF.getFunction());
+      },
       [&]() { return &MFAM.getResult<GISelValueTrackingAnalysis>(MF); },
       [&]() { return &MFAM.getResult<MachineDominatorTreeAnalysis>(MF); },
       [&]() { return MFAM.getResult<GISelCSEAnalysis>(MF).get(); });
   return Changed ? getMachineFunctionPassPreservedAnalyses()
                        .preserveSet<CFGAnalyses>()
+                       .preserve<GISelValueTrackingAnalysis>()
+                       .preserve<GISelCSEAnalysis>()
                  : PreservedAnalyses::all();
 }
